@@ -44,7 +44,7 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@v5
         with:
-          repository: ZILLA2025/lobby-assets
+          repository: D-zilla/lobby-assets
           ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
           path: assets/Official
 

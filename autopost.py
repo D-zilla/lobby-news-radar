@@ -346,6 +346,24 @@ class GitHubHost:
             raise IGError(f"GitHub said HTTP {r.status_code} - check GITHUB_TOKEN / github_repo")
         self._branch_ok = True
 
+    def _pages_base(self) -> str:
+        """The Pages address as GitHub reports it now. The account was renamed (ZILLA2025 -> D-zilla, found
+        2026-12-02): the API follows the old name, but zilla2025.github.io went 404, so never build it from config."""
+        if getattr(self, "_pages", None):
+            return self._pages
+        base = ""
+        try:
+            r = self._api("GET", "pages")
+            if r.ok and r.json().get("html_url"):
+                base = r.json()["html_url"]
+        except Exception:
+            pass
+        if not base:  # no Pages read permission (cloud token): the repo's canonical owner and name
+            info = self._api("GET", "").json()
+            base = f"https://{info['owner']['login'].lower()}.github.io/{info['name']}/"
+        self._pages = base if base.endswith("/") else base + "/"
+        return self._pages
+
     def upload(self, data: bytes, name: str) -> tuple[str, str]:
         self._ensure_branch()
         r = self._api("PUT", f"contents/posts/{name}", json={
@@ -358,8 +376,7 @@ class GitHubHost:
         if name.lower().endswith(".mp4"):
             # Videos: raw.githubusercontent serves them as application/octet-stream, which Instagram rejects.
             # GitHub Pages (on the media branch) serves video/mp4; it needs ~1-2 min to publish each push.
-            owner, repo = self.repo.split("/", 1)
-            url = f"https://{owner.lower()}.github.io/{repo}/posts/{name}"
+            url = f"{self._pages_base()}posts/{name}"
             for _ in range(36):
                 try:
                     h = requests.head(url, timeout=15)

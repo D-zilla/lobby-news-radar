@@ -509,7 +509,9 @@ def news_spec(item: dict, d: dict, recent: dict | None = None) -> dict | None:
     recent = {} if recent is None else recent
     story = d.get("story") or []
     # one key fact per scene (owner, 2026-12-02: viewers only saw the topic); the rest is in the caption
-    facts = [R.screen_line(s) for s in story[:3]] or RL.fact_chunks(d.get("summary", ""), n=3, width=80)
+    # sentences that fit on screen whole come first (a cut "…" line reads badly), kept in the article's order
+    fit = sorted(sorted(range(len(story)), key=lambda i: len(story[i]) > 100)[:3])
+    facts = [R.screen_line(story[i]) for i in fit] or RL.fact_chunks(d.get("summary", ""), n=3, width=80)
     text = f"{item['title']} {d.get('summary', '')}"
     own = d.get("source_images") or []  # the story's own pictures, credited (owner, 2026-11-25)
     imgs = own or pick_images(item, text, 1 + max(2, len(facts)), recent)

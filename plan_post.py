@@ -37,7 +37,7 @@ def main() -> int:
     caption = (folder / "caption.txt").read_text(encoding="utf-8").strip()
 
     token = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True, check=True).stdout.strip()
-    host = A.GitHubHost("ZILLA2025/lobby-news-radar", token)
+    host = A.GitHubHost("D-zilla/lobby-news-radar", token)
     name = folder.name
     print("Uploading the video (GitHub Pages takes a minute or two)...")
     video_url, _ = host.upload(reel.read_bytes(), f"{name}.mp4")
@@ -49,7 +49,7 @@ def main() -> int:
         "game": spec.get("game", ""),
     }
     if not WORK.exists():
-        subprocess.run(["gh", "repo", "clone", "ZILLA2025/lobby-assets", str(WORK)], check=True)
+        subprocess.run(["gh", "repo", "clone", "D-zilla/lobby-assets", str(WORK)], check=True)
     subprocess.run(["git", "pull", "-q"], cwd=WORK, check=True)
     (WORK / "planned").mkdir(exist_ok=True)
     (WORK / "planned" / f"{name}.json").write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")

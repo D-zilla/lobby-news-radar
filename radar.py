@@ -323,7 +323,8 @@ def short_text(text: str, limit: int) -> str:
 
 _NOT_FACT = re.compile(r"may receive|affiliate|sign up|newsletter|subscribe|for more on|check out our|guides? hub|"
                        r"read more|related:|we've got you covered|click here|follow us|image credit|via getty|"
-                       r"in (?:more|other) .{0,25}news", re.I)
+                       r"in (?:more|other) .{0,25}news|official .{0,40}guide|beginner's guide|getting your bearings|"
+                       r"(?:right )?here on (?:IGN|GameSpot)|tips and tricks", re.I)  # outlets' own promos
 
 
 _EMBED = re.compile(r"https?://|www\.|\bt\.co/|pic\.twitter|(?<!\w)[@#]\w", re.I)  # embedded posts / links

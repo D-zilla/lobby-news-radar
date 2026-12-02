@@ -82,6 +82,6 @@ autopost:
     enabled: false
     day: "Saturday"
     time: "08:30"
-  github_repo: "ZILLA2025/lobby-news-radar"   # pictures are hosted here so Instagram can fetch them
+  github_repo: "D-zilla/lobby-news-radar"   # pictures are hosted here so Instagram can fetch them
   instagram_api_version: ""    # leave empty unless told otherwise
   instagram_user_id: "17841416229817413"   # @thelobby.report (from the Meta app dashboard)

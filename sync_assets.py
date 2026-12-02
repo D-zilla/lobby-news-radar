@@ -1,4 +1,4 @@
-"""Copy the owner's official stills to the PRIVATE repo the cloud radar reads (ZILLA2025/lobby-assets).
+"""Copy the owner's official stills to the PRIVATE repo the cloud radar reads (D-zilla/lobby-assets).
 
     python sync_assets.py
 
@@ -18,7 +18,7 @@ BASE = Path(__file__).resolve().parent
 sys.path.insert(0, str(BASE))
 import radar as R  # noqa: E402
 
-REPO = "ZILLA2025/lobby-assets"
+REPO = "D-zilla/lobby-assets"
 WORK = BASE / ".asset_sync"          # local clone of the private repo (gitignored)
 MAX_SIDE = 1600
 
