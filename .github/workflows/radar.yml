@@ -44,7 +44,9 @@ jobs:
         continue-on-error: true
         uses: actions/checkout@v5
         with:
-          repository: D-zilla/lobby-assets
+          # The old path: GitHub forwards it. The new path D-zilla/lobby-assets fails over SSH with
+          # "Repository not found" (2026-12-02), which hid every planned Reel from the cloud.
+          repository: ZILLA2025/lobby-assets
           ssh-key: ${{ secrets.ASSETS_DEPLOY_KEY }}
           path: assets/Official
 
