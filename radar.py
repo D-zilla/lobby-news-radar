@@ -321,6 +321,51 @@ def short_text(text: str, limit: int) -> str:
     return cut.rstrip(" ,;:-–—") + "…"
 
 
+_NOT_FACT = re.compile(r"may receive|affiliate|sign up|newsletter|subscribe|for more on|check out our|guides? hub|"
+                       r"read more|related:|we've got you covered|click here|follow us|image credit|via getty|"
+                       r"in (?:more|other) .{0,25}news", re.I)
+
+
+_EMBED = re.compile(r"https?://|www\.|\bt\.co/|pic\.twitter|(?<!\w)[@#]\w", re.I)  # embedded posts / links
+
+
+def key_sentences(text: str, title: str = "", n: int = 4) -> list[str]:
+    """The story's most informative sentences, in the article's order (never reworded, CLAUDE.md rule 2), so
+    viewers can read the full thing in the caption (owner, 2026-12-02: 'they see only the topic')."""
+    text = strip_unrenderable(strip_html(text or ""))
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+([,.;:!?])", r"\1", text)  # "Kotaku , Rockstar" -> "Kotaku, Rockstar"
+    text = re.sub(r"(?<=[a-z]{2}|[A-Z]{2})([.!?])(?=[A-Z][a-z])", r"\1 ", text)
+    sents = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'“])", text)
+    t_words = set(re.findall(r"[a-z0-9]+", title.lower()))
+    cands = []
+    for i, s in enumerate(sents[:20]):
+        s = s.strip()
+        if not 40 <= len(s) <= 280 or s.endswith("?") or _NOT_FACT.search(s) or _EMBED.search(s):
+            continue
+        words = re.findall(r"[a-z0-9]+", s.lower())
+        if t_words and words and len(set(words) & t_words) / len(set(words)) > 0.8:
+            continue  # just the headline again
+        score = (2.0 if re.search(r"\d", s) else 0) \
+            + 0.3 * len(re.findall(r"(?<!^)\b[A-Z][a-zA-Z]+", s)) \
+            + (1.0 if re.search(r"\b(said|says|announced|confirmed|revealed|according|reported|will|now)\b", s, re.I) else 0) \
+            + (0.8 if i <= 1 else 0) \
+            - (1.5 if re.search(r"\b(I|I'm|I've|I'd|my|me)\b", s) else 0) \
+            - (0.6 if re.match(r"(But|And|So|Still|Yet|That|This|These)\b", s) else 0) \
+            - 0.15 * i  # the writer's own asides and follow-on sentences make weak standalone facts
+        cands.append((score, i, s))
+    best = sorted(cands, key=lambda c: -c[0])[:n]
+    return [s for _, _, s in sorted(best, key=lambda c: c[1])]
+
+
+def screen_line(sentence: str, limit: int = 95) -> str:
+    """One fact for the Reel: the whole sentence when it fits, else cut at a word with '…' (the caption has it all)."""
+    s = sentence.strip().rstrip(".")
+    if len(s) <= limit:
+        return s
+    return s[:s.rfind(" ", 0, limit - 5)].rstrip(",;:-–— ") + "…"
+
+
 def first_sentences(text: str, limit: int = 200) -> str:
     text = re.sub(r"\s+", " ", text or "").strip()
     text = re.sub(r"(?<=[a-z]{2}|[A-Z]{2})([.!?])(?=[A-Z][a-z])", r"\1 ", text)  # "USA.Jason" -> "USA. Jason"
@@ -658,6 +703,10 @@ def match_game(src: dict, item: dict, keywords: dict) -> str | None:
     text = f"{item['title']} {item.get('summary', '')}"
     wanted = ["gta6", "mw4"] if src["keywords"] == "both" else [src["keywords"]]
     best, best_hits = None, 0
+    if src.get("tier") == "REPORTED":
+        # Outlets cover every game: the game must be in the headline. A Kirby story that names GTA 6 in passing
+        # went out tagged #GTA6 on 2026-12-01.
+        text = item["title"]
     for game in wanted:
         kw = keywords.get(game) or {}
         if only_compared(item["title"], kw.get("names")):
@@ -684,6 +733,9 @@ def only_compared(title: str, names) -> bool:
         rx = re.compile(w[3:], re.I) if w.startswith("re:") else kw_regex(w)
         hits += list(rx.finditer(title or ""))
     return bool(hits) and all(_COMPARED_BEFORE.search(title[:m.start()]) or _COMPARED_AFTER.search(title[m.end():])
+                              # "...Heist Movie Which Feels Perfectly Timed After GTA 6" (a Netflix story, 2026-12-02)
+                              or (re.search(r"\bafter\s+$", title[:m.start()], re.I)
+                                  and not title[m.end():].strip(" .!?'’s"))
                               for m in hits)
 
 
@@ -1124,12 +1176,20 @@ def build_caption(d: dict) -> str:
                 f"This is NOT confirmed. It's the rumor getting the most attention this week ({where} on Reddit). "
                 f"Treat it as a rumor until {PUBLISHER.get(d['game'], 'the studio')} says otherwise.\n\n"
                 f"Real or fake? Tell us 👇\n\n{HASHTAGS[d['game']]}\n")
+    credit = f"Source: {d['source']}" + (f" · Images: {d['image_credit']}" if d.get("image_credit") else "")
+    story = d.get("story") or []
+    if story:  # the full story to read: headline, the key facts, credit, a reason to follow (owner, 2026-12-02)
+        full = d.get("caption_title") or d.get("full_headline") or headline
+        lead = f"Reported by {d['source']}: {full}" if d["tier"] == "REPORTED" else full
+        facts = "\n".join(f"▪️ {s}" for s in story)
+        return (f"{lead}\n\n{facts}\n\n{credit}\n\n"
+                f"👉 Follow @thelobby.report for daily {d['game_label']} news and secrets.\n"
+                f"What do you think? 👇\n\n{HASHTAGS[d['game']]}\n")
     if headline and headline[-1] not in ".!?…":
         headline += "."
     first = f"{headline} {d['summary']}".strip()
     if d["tier"] == "REPORTED":
         first = f"Reported by {d['source']}: {first}"
-    credit = f"Source: {d['source']}" + (f" · Images: {d['image_credit']}" if d.get("image_credit") else "")
     return f"{first}\n\n{credit}\nWhat do you think? 👇\n\n{HASHTAGS[d['game']]}\n"
 
 
@@ -1184,8 +1244,12 @@ def make_draft(item: dict, s: Settings, fonts: Fonts, meta: dict | None = None,
         # the source's full title (no "..." cut) for the full-picture card; very long titles fall back to headline
         "full_headline": strip_unrenderable(clean_title(title)) if len(clean_title(title)) <= 110 else make_headline(title),
         "caption_headline": sentence_case(shorten_title(title)),
+        "caption_title": strip_unrenderable(clean_title(title)),  # the whole headline, uncut, for the caption
         "summary": summary, "time_label": time_label(item.get("published"), found),
         "image_credit": image_credit, "source_images": [str(p) for p in source_images],
+        # the article's key sentences for the caption and the Reel: page text, else the feed's full text (GameSpot)
+        "story": key_sentences(meta.get("body") or item.get("summary") or description, title)
+        if item["tier"] in ("OFFICIAL", "REPORTED") and "youtube.com" not in item["url"] else [],
     }
     render("card", folder / "card.png", d, s, fonts, photo)
     render("story", folder / "story.png", d, s, fonts, photo)

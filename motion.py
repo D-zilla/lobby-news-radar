@@ -497,7 +497,7 @@ def pick_images(item: dict, text: str, n: int, recent: dict) -> list[str]:
     return [rel for *_, rel in scored[:n]]
 
 
-QUESTIONS = {"gta6": ["Hyped or not?", "Day one or wait?", "Lucia or Jason?", "Buying it?"],
+QUESTIONS = {"gta6": ["Love it or hate it?", "Agree or not?", "Lucia or Jason?", "Noticed it yet?"],  # post-launch
              "mw4": ["Solo or squad?", "Hyped or not?", "Rate it /10?", "PS5 or Xbox?"],
              "warzone": ["Solo or squad?", "Hyped or not?"], "dmz": ["Solo or squad?", "Hyped or not?"]}
 
@@ -507,13 +507,17 @@ def news_spec(item: dict, d: dict, recent: dict | None = None) -> dict | None:
     facts (never reworded) one per scene, each with a big number/date when the fact has one, then a question."""
     import reel as RL
     recent = {} if recent is None else recent
-    facts = RL.fact_chunks(d.get("summary", ""), n=3, width=80)
+    story = d.get("story") or []
+    # one key fact per scene (owner, 2026-12-02: viewers only saw the topic); the rest is in the caption
+    facts = [R.screen_line(s) for s in story[:3]] or RL.fact_chunks(d.get("summary", ""), n=3, width=80)
     text = f"{item['title']} {d.get('summary', '')}"
     own = d.get("source_images") or []  # the story's own pictures, credited (owner, 2026-11-25)
     imgs = own or pick_images(item, text, 1 + max(2, len(facts)), recent)
     if len(imgs) < (1 if own else 2):
         return None
     fact_dur = max(FACT_DUR, min(3.4, (12.4 - HEAD_DUR - END_DUR) / max(1, len(facts))))
+    if story:
+        fact_dur = 3.2  # whole facts (up to ~85 characters) need time to read: ~15 s Reel
     scenes = [{"image": imgs[0]}]
     for k, f in enumerate(facts):
         sc = {"image": imgs[(k + 1) % len(imgs)], "text": f, "big": big_label(f)}
@@ -535,8 +539,13 @@ def news_spec(item: dict, d: dict, recent: dict | None = None) -> dict | None:
         "source_line": (f"Reported by {item['source']}" if item["tier"] == "REPORTED" else f"Source: {item['source']}")
                        + (f" · Images: {d['image_credit']}" if own and d.get("image_credit") else ""),
         "scenes": scenes, "fact_dur": round(fact_dur, 2), "question": q,
-        "caption": d.get("caption", ""), "series": "The Lobby Daily", "title": item["title"][:80],
+        "caption": d.get("caption", "").replace("What do you think? 👇", f"{q} 👇") if story else d.get("caption", ""),
+        "series": "The Lobby Daily", "title": item["title"][:80],
     }
+    if story:
+        spec["end_sub"] = "FULL STORY IN THE CAPTION"  # the caption carries the follow line
+        if d.get("folder"):  # the posted caption is read from caption.txt: same question as the Reel's end card
+            Path(d["folder"], "caption.txt").write_text(spec["caption"], encoding="utf-8")
     if q == "Lucia or Jason?":
         lu = pick_images({"game": "gta6", "url": "lucia"}, "lucia", 1, {})
         ja = pick_images({"game": "gta6", "url": "jason"}, "jason", 1, {})
